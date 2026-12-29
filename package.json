@@ -2,6 +2,10 @@
   "name": "meal-planner",
   "version": "0.1.0",
   "private": true,
+  "overrides": {
+    "effect": "^3.22.1",
+    "mysql2": "^3.24.7"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

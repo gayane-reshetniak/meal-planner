@@ -47,6 +47,7 @@ next-env.d.ts
 
 # local AI tool folders
 .agents/
-.claude/
+.claude/*
+!.claude/agents/
 .windsurf/
 skills-lock.json
