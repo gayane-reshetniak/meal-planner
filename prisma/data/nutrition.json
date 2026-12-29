@@ -1,0 +1,162 @@
+{
+  "Feta": {
+    "fdcId": 173420,
+    "description": "Cheese, feta",
+    "kcal": 265,
+    "protein": 14.2,
+    "fat": 21.5,
+    "carbs": 3.88
+  },
+  "Cottage cheese": {
+    "fdcId": 172182,
+    "description": "Cheese, cottage, lowfat, 2% milkfat",
+    "kcal": 81,
+    "protein": 10.4,
+    "fat": 2.27,
+    "carbs": 4.76
+  },
+  "Greek yogurt": {
+    "fdcId": 170903,
+    "description": "Yogurt, Greek, plain, lowfat",
+    "kcal": 73,
+    "protein": 9.95,
+    "fat": 1.92,
+    "carbs": 3.94
+  },
+  "Milk 2%": {
+    "fdcId": 171267,
+    "description": "Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D",
+    "kcal": 50,
+    "protein": 3.3,
+    "fat": 1.98,
+    "carbs": 4.8
+  },
+  "Egg": {
+    "fdcId": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "kcal": 143,
+    "protein": 12.6,
+    "fat": 9.51,
+    "carbs": 0.72
+  },
+  "Salmon": {
+    "fdcId": 175167,
+    "description": "Fish, salmon, Atlantic, farmed, raw",
+    "kcal": 208,
+    "protein": 20.4,
+    "fat": 13.4,
+    "carbs": 0
+  },
+  "Broccoli": {
+    "fdcId": 170379,
+    "description": "Broccoli, raw",
+    "kcal": 34,
+    "protein": 2.82,
+    "fat": 0.37,
+    "carbs": 6.64
+  },
+  "Spinach": {
+    "fdcId": 168462,
+    "description": "Spinach, raw",
+    "kcal": 23,
+    "protein": 2.86,
+    "fat": 0.39,
+    "carbs": 3.63
+  },
+  "Pumpkin": {
+    "fdcId": 168448,
+    "description": "Pumpkin, raw",
+    "kcal": 26,
+    "protein": 1,
+    "fat": 0.1,
+    "carbs": 6.5
+  },
+  "Cucumber": {
+    "fdcId": 168409,
+    "description": "Cucumber, with peel, raw",
+    "kcal": 15,
+    "protein": 0.65,
+    "fat": 0.11,
+    "carbs": 3.63
+  },
+  "Tomato": {
+    "fdcId": 170457,
+    "description": "Tomatoes, red, ripe, raw, year round average",
+    "kcal": 18,
+    "protein": 0.88,
+    "fat": 0.2,
+    "carbs": 3.89
+  },
+  "Onion": {
+    "fdcId": 170000,
+    "description": "Onions, raw",
+    "kcal": 40,
+    "protein": 1.1,
+    "fat": 0.1,
+    "carbs": 9.34
+  },
+  "Banana": {
+    "fdcId": 173944,
+    "description": "Bananas, raw",
+    "kcal": 89,
+    "protein": 1.09,
+    "fat": 0.33,
+    "carbs": 22.8
+  },
+  "Avocado": {
+    "fdcId": 171705,
+    "description": "Avocados, raw, all commercial varieties",
+    "kcal": 160,
+    "protein": 2,
+    "fat": 14.7,
+    "carbs": 8.53
+  },
+  "Chickpeas, canned": {
+    "fdcId": 173800,
+    "description": "Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids",
+    "kcal": 139,
+    "protein": 7.05,
+    "fat": 2.77,
+    "carbs": 22.5
+  },
+  "Rice, dry": {
+    "fdcId": 168877,
+    "description": "Rice, white, long-grain, regular, raw, enriched",
+    "kcal": 365,
+    "protein": 7.13,
+    "fat": 0.66,
+    "carbs": 80
+  },
+  "Oats": {
+    "fdcId": 173904,
+    "description": "Cereals, oats, regular and quick, not fortified, dry",
+    "kcal": 379,
+    "protein": 13.2,
+    "fat": 6.52,
+    "carbs": 67.7
+  },
+  "Pasta, dry": {
+    "fdcId": 169736,
+    "description": "Pasta, dry, enriched",
+    "kcal": 371,
+    "protein": 13,
+    "fat": 1.51,
+    "carbs": 74.7
+  },
+  "Wheat flour": {
+    "fdcId": 168894,
+    "description": "Wheat flour, white, all-purpose, enriched, bleached",
+    "kcal": 364,
+    "protein": 10.3,
+    "fat": 0.98,
+    "carbs": 76.3
+  },
+  "Olive oil": {
+    "fdcId": 171413,
+    "description": "Oil, olive, salad or cooking",
+    "kcal": 884,
+    "protein": 0,
+    "fat": 100,
+    "carbs": 0
+  }
+}
