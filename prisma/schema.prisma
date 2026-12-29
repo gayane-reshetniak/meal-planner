@@ -1,7 +1,18 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// =====================================================================
+// Wholepack: complete data model, version 4
+// Replaces the ENTIRE content of prisma/schema.prisma.
+//
+// Conventions
+//  - Weights are whole grams (Int): no floating-point drift.
+//  - Nutrition per 100 g is Float: an estimate, checks use a tolerance.
+//  - Pantry stock is never stored: it is the sum of PantryMovement rows.
+//    Available = ledger sum minus what not-yet-cooked dishes will use.
+//  - A PlanDish is cooked once; PlanMeal rows say when it is eaten;
+//    MealItemPortion says how much each person eats.
+//  - Data minimisation: no real names of children, no birth dates,
+//    no weight or height, no calorie targets for children, no allergies
+//    of household members.
+// =====================================================================
 
 generator client {
   provider = "prisma-client"
@@ -12,20 +23,9 @@ datasource db {
   provider = "postgresql"
 }
 
-// =====================================================================
-// Meal Planner: data model (stage 1)
-// Paste everything below the existing `generator` and `datasource`
-// blocks in prisma/schema.prisma. Do not run a migration until reviewed.
-//
-// Conventions
-//  - Weights are stored as whole grams (Int): no floating-point drift.
-//  - Nutrition per 100 g is Float: it is an estimate, checks use a tolerance.
-//  - Pantry stock is never stored as a field: it is the sum of movements.
-// =====================================================================
-
 // ---------- Enums ----------
 
-// The 14 major allergens regulated in the EU
+// The 14 EU allergens, used only to label ingredients ("Contains: ...")
 enum Allergen {
   MILK
   EGGS
@@ -43,7 +43,6 @@ enum Allergen {
   LUPIN
 }
 
-// Used to group the shopping list by store section
 enum Aisle {
   PRODUCE
   DAIRY_EGGS
@@ -52,6 +51,36 @@ enum Aisle {
   DRY_GOODS
   FROZEN
   OTHER
+}
+
+enum DishType {
+  MAIN
+  SIDE
+  SALAD
+  VEGETABLES
+  SOUP
+  PORRIDGE
+  SNACK
+  DESSERT
+}
+
+// Where a dish in a plan came from
+enum DishSource {
+  RECIPE
+  AI_IDEA
+  MANUAL
+}
+
+enum MealSlot {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+enum MemberRole {
+  ADULT
+  CHILD
 }
 
 enum MovementReason {
@@ -68,14 +97,7 @@ enum PlanStatus {
   ARCHIVED
 }
 
-enum MealSlot {
-  BREAKFAST
-  LUNCH
-  DINNER
-  SNACK
-}
-
-enum MealStatus {
+enum DishStatus {
   PLANNED
   COOKED
   SKIPPED
@@ -93,6 +115,10 @@ enum RunMode {
   REPLAN
 }
 
+enum ConsentKind {
+  TERMS
+}
+
 // ---------- Users and households ----------
 
 model User {
@@ -101,43 +127,80 @@ model User {
   name       String?
   createdAt  DateTime    @default(now())
   households Household[]
+  consents   Consent[]
+}
+
+model Consent {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          ConsentKind
+  // version of the privacy policy or terms the person agreed to
+  policyVersion String
+  grantedAt     DateTime    @default(now())
+  revokedAt     DateTime?
+
+  @@index([userId, kind])
 }
 
 model Household {
-  id               String           @id @default(cuid())
-  // null for the public demo household (no login needed)
-  ownerId          String?
-  owner            User?            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name             String
-  isDemo           Boolean          @default(false)
+  id                    String           @id @default(cuid())
+  // null for demo households (no login needed)
+  ownerId               String?
+  owner                 User?            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name                  String
+  isDemo                Boolean          @default(false)
+  // demo households are temporary copies, deleted after this time
+  expiresAt             DateTime?
   // default number of days one cooked batch should cover
-  batchDays        Int              @default(2)
-  createdAt        DateTime         @default(now())
-  members          Member[]
-  packages         Package[]
-  movements        PantryMovement[]
-  plans            Plan[]
-  shoppingItems    ShoppingItem[]
-  runs             GenerationRun[]
-  // allowed deviation for gram checks, in percent
-  tolerancePercent Int              @default(10)
+  batchDays             Int              @default(2)
+  // allowed deviation when scaling recipes (never lets a pack go negative)
+  gramTolerancePercent  Int              @default(10)
+  // allowed deviation of daily nutrition from targets
+  macroTolerancePercent Int              @default(10)
+  createdAt             DateTime         @default(now())
+  members               Member[]
+  slots                 HouseholdSlot[]
+  packages              Package[]
+  movements             PantryMovement[]
+  plans                 Plan[]
+  shoppingItems         ShoppingItem[]
+  runs                  GenerationRun[]
 
   @@index([ownerId])
+  @@index([expiresAt])
+}
+
+// Meals a household eats and each meal's share of the day's calories.
+// Only enabled meals have a row; in code the shares add up to 100
+// (30/40/30, or 25/35/30/10 with a snack).
+model HouseholdSlot {
+  id          String    @id @default(cuid())
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  slot        MealSlot
+  percent     Int
+
+  @@unique([householdId, slot])
 }
 
 model Member {
-  id             String       @id @default(cuid())
+  id             String            @id @default(cuid())
   householdId    String
-  household      Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  name           String
-  // 100 = adult portion, 50 = half portion (child). Whole percent, no floats.
-  portionPercent Int          @default(100)
-  // optional personal targets; null means "no target"
+  household      Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  // a nickname or role label ("Mom", "Child 1"), never a full real name
+  label          String
+  role           MemberRole        @default(ADULT)
+  // default portion when there is no target: 100 = adult, 50 = half
+  portionPercent Int               @default(100)
+  // optional daily targets, ADULTS ONLY (enforced in code)
   kcalTarget     Int?
   proteinTargetG Int?
-  allergens      Allergen[]
-  // ingredients this person does not eat
-  avoids         Ingredient[] @relation("MemberAvoids")
+  fatTargetG     Int?
+  carbsTargetG   Int?
+  // a soft preference, NOT an allergy check
+  avoids         Ingredient[]      @relation("MemberAvoids")
+  portions       MealItemPortion[]
 
   @@index([householdId])
 }
@@ -145,37 +208,87 @@ model Member {
 // ---------- Ingredient catalog ----------
 
 model Ingredient {
-  id              String           @id @default(cuid())
-  name            String           @unique
-  aisle           Aisle            @default(OTHER)
-  kcalPer100g     Float
-  proteinPer100g  Float
-  fatPer100g      Float
-  carbsPer100g    Float
-  allergens       Allergen[]
-  // for items counted in pieces (an avocado, an egg)
-  gramsPerPiece   Int?
-  // typical pack sizes sold in shops, in grams (e.g. feta: [150, 200, 270])
-  packSizesG      Int[]
-  // perishable items are tracked as packages with an expiry date;
-  // non-perishable ones (flour, pasta) as a plain total quantity
-  perishable      Boolean          @default(false)
-  shelfLifeDays   Int?
-  freezable       Boolean          @default(false)
-  // salt, oil and similar: assumed to be always available at home
-  isStaple        Boolean          @default(false)
+  id                  String             @id @default(cuid())
+  name                String             @unique
+  // other names used to recognise typed input (e.g. Polish names)
+  aliases             String[]
+  aisle               Aisle              @default(OTHER)
+  kcalPer100g         Float
+  proteinPer100g      Float
+  fatPer100g          Float
+  carbsPer100g        Float
+  allergens           Allergen[]
+  gramsPerPiece       Int?
+  gramsPerMl          Float?
+  // typical pack sizes in shops, in grams (e.g. feta: [150, 200, 270])
+  packSizesG          Int[]
+  // perishables are tracked as packages, others as a total quantity
+  perishable          Boolean            @default(false)
+  shelfLifeDays       Int?
+  openedShelfLifeDays Int?
+  freezable           Boolean            @default(false)
+  // salt, oil and similar: assumed to be always at home
+  isStaple            Boolean            @default(false)
   // where the nutrition numbers came from (manual, usda, off)
-  source          String           @default("manual")
-  avoidedBy       Member[]         @relation("MemberAvoids")
-  packages        Package[]
-  movements       PantryMovement[]
-  mealIngredients MealIngredient[]
-  shoppingItems   ShoppingItem[]
+  source              String             @default("manual")
+  avoidedBy           Member[]           @relation("MemberAvoids")
+  packages            Package[]
+  movements           PantryMovement[]
+  mealIngredients     MealIngredient[]
+  shoppingItems       ShoppingItem[]
+  recipeIngredients   RecipeIngredient[]
+}
+
+// ---------- Author recipes ----------
+
+model Recipe {
+  id                String             @id @default(cuid())
+  slug              String             @unique
+  title             String
+  description       String?
+  dishType          DishType
+  slots             MealSlot[]
+  // number of servings the listed ingredient grams make
+  baseServings      Int
+  // weight of ONE serving on the plate after cooking
+  cookedWeightG     Int?
+  prepMinutes       Int?
+  cookMinutes       Int?
+  // step-by-step text (markdown)
+  instructions      String
+  freezable         Boolean            @default(false)
+  // fridge life in days, the cooking day counts as day 1
+  keepsDays         Int?
+  isPremium         Boolean            @default(false)
+  sourceUrl         String?
+  // cached nutrition per serving, recomputed on save
+  kcalPerServing    Float?
+  proteinPerServing Float?
+  fatPerServing     Float?
+  carbsPerServing   Float?
+  createdAt         DateTime           @default(now())
+  ingredients       RecipeIngredient[]
+  dishes            PlanDish[]
+}
+
+model RecipeIngredient {
+  id           String     @id @default(cuid())
+  recipeId     String
+  recipe       Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredientId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+  grams        Int
+  // optional ingredients are ignored by the pack-usage check
+  optional     Boolean    @default(false)
+  note         String?
+
+  @@index([recipeId])
+  @@index([ingredientId])
 }
 
 // ---------- Pantry ----------
 
-// A physical package of a perishable ingredient (feta, salmon, spinach)
+// A physical package of a perishable ingredient
 model Package {
   id              String           @id @default(cuid())
   householdId     String
@@ -185,6 +298,9 @@ model Package {
   initialGrams    Int
   openedOn        DateTime?        @db.Date
   expiresOn       DateTime?        @db.Date
+  // null if added by hand
+  shoppingItemId  String?
+  shoppingItem    ShoppingItem?    @relation(fields: [shoppingItemId], references: [id], onDelete: SetNull)
   createdAt       DateTime         @default(now())
   movements       PantryMovement[]
   mealIngredients MealIngredient[]
@@ -192,22 +308,24 @@ model Package {
   @@index([householdId, expiresOn])
 }
 
-// The pantry ledger. Stock = sum of `grams` (signed). Never edited, only appended.
-// packageId is set for perishables, null for bulk items (flour, pasta).
+// The pantry ledger. Stock = sum of signed `grams`. Append only.
+// packageId is required for perishables (enforced in code).
 model PantryMovement {
-  id           String         @id @default(cuid())
-  householdId  String
-  household    Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  ingredientId String
-  ingredient   Ingredient     @relation(fields: [ingredientId], references: [id])
-  packageId    String?
-  package      Package?       @relation(fields: [packageId], references: [id], onDelete: Restrict)
-  // positive = stock added, negative = stock used or thrown away
-  grams        Int
-  reason       MovementReason
-  planMealId   String?
-  planMeal     PlanMeal?      @relation(fields: [planMealId], references: [id], onDelete: SetNull)
-  createdAt    DateTime       @default(now())
+  id             String         @id @default(cuid())
+  householdId    String
+  household      Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  ingredientId   String
+  ingredient     Ingredient     @relation(fields: [ingredientId], references: [id])
+  packageId      String?
+  // NoAction (not Restrict): lets a household delete cascade cleanly
+  package        Package?       @relation(fields: [packageId], references: [id], onDelete: NoAction)
+  grams          Int
+  reason         MovementReason
+  planDishId     String?
+  planDish       PlanDish?      @relation(fields: [planDishId], references: [id], onDelete: SetNull)
+  shoppingItemId String?
+  shoppingItem   ShoppingItem?  @relation(fields: [shoppingItemId], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now())
 
   @@index([householdId, ingredientId])
   @@index([packageId])
@@ -222,7 +340,10 @@ model Plan {
   startsOn      DateTime        @db.Date
   days          Int
   status        PlanStatus      @default(DRAFT)
+  // a proposed rebuild of the week, kept until the user confirms it
+  pendingChange Json?
   createdAt     DateTime        @default(now())
+  dishes        PlanDish[]
   meals         PlanMeal[]
   shoppingItems ShoppingItem[]
   runs          GenerationRun[]
@@ -230,61 +351,111 @@ model Plan {
   @@index([householdId, startsOn])
 }
 
-// One cooking event: a dish cooked once that can cover several days
-model PlanMeal {
-  id           String           @id @default(cuid())
-  planId       String
-  plan         Plan             @relation(fields: [planId], references: [id], onDelete: Cascade)
-  // day on which it is cooked (0 = first day of the plan)
-  dayIndex     Int
-  daysCovered  Int              @default(1)
-  slot         MealSlot
-  title        String
-  instructions String?
-  // adaptation note for the child, e.g. "set aside before salting"
-  childNote    String?
-  status       MealStatus       @default(PLANNED)
-  cookedAt     DateTime?
-  ingredients  MealIngredient[]
-  movements    PantryMovement[]
+// One COOKING event: a dish made once that can feed several meals
+model PlanDish {
+  id                  String           @id @default(cuid())
+  planId              String
+  plan                Plan             @relation(fields: [planId], references: [id], onDelete: Cascade)
+  source              DishSource       @default(RECIPE)
+  // null for AI ideas and manual dishes
+  recipeId            String?
+  recipe              Recipe?          @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  title               String
+  dishType            DishType
+  instructions        String?
+  // the user's own notes about the recipe
+  note                String?
+  childNote           String?
+  // 0 = first day of the plan
+  cookDayIndex        Int
+  // 100 = the base recipe amount
+  scalePercent        Int              @default(100)
+  // 500 = five standard portions
+  portionsMadePercent Int
+  // weight of one standard portion after cooking, if known
+  cookedWeightG       Int?
+  keepsDays           Int              @default(2)
+  status              DishStatus       @default(PLANNED)
+  cookedAt            DateTime?
+  ingredients         MealIngredient[]
+  items               MealItem[]
+  movements           PantryMovement[]
 
-  @@index([planId, dayIndex])
+  @@index([planId, cookDayIndex])
 }
 
+// One EATING event: a day and a meal slot
+model PlanMeal {
+  id       String     @id @default(cuid())
+  planId   String
+  plan     Plan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  dayIndex Int
+  slot     MealSlot
+  items    MealItem[]
+
+  @@unique([planId, dayIndex, slot])
+}
+
+// A dish served at a meal
+model MealItem {
+  id         String            @id @default(cuid())
+  planMealId String
+  planMeal   PlanMeal          @relation(fields: [planMealId], references: [id], onDelete: Cascade)
+  planDishId String
+  planDish   PlanDish          @relation(fields: [planDishId], references: [id], onDelete: Cascade)
+  portions   MealItemPortion[]
+
+  @@unique([planMealId, planDishId])
+  @@index([planDishId])
+}
+
+// How much each person eats: 100 = one standard portion
+model MealItemPortion {
+  mealItemId String
+  mealItem   MealItem @relation(fields: [mealItemId], references: [id], onDelete: Cascade)
+  memberId   String
+  member     Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  percent    Int
+
+  @@id([mealItemId, memberId])
+}
+
+// Ingredients used by one cooked dish
 model MealIngredient {
   id           String     @id @default(cuid())
-  planMealId   String
-  planMeal     PlanMeal   @relation(fields: [planMealId], references: [id], onDelete: Cascade)
+  planDishId   String
+  planDish     PlanDish   @relation(fields: [planDishId], references: [id], onDelete: Cascade)
   ingredientId String
   ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
-  // which package this comes from (null for bulk or not-yet-bought items)
+  // null for bulk or not-yet-bought items
   packageId    String?
   package      Package?   @relation(fields: [packageId], references: [id])
   grams        Int
 
-  @@index([planMealId])
+  @@index([planDishId])
   @@index([packageId])
 }
 
 // ---------- Shopping list ----------
 
 model ShoppingItem {
-  id           String         @id @default(cuid())
+  id           String           @id @default(cuid())
   householdId  String
-  household    Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  household    Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
   planId       String?
-  plan         Plan?          @relation(fields: [planId], references: [id], onDelete: SetNull)
+  plan         Plan?            @relation(fields: [planId], references: [id], onDelete: SetNull)
   ingredientId String
-  ingredient   Ingredient     @relation(fields: [ingredientId], references: [id])
-  // grams the plan needs
+  ingredient   Ingredient       @relation(fields: [ingredientId], references: [id])
+  // still needed AFTER subtracting stock and what is already on the list
   neededG      Int
-  // what you actually buy: whole packs
+  // whole packs, rounded up only after the subtraction
   packSizeG    Int
   packCount    Int
-  // what remains after the plan uses what it needs
   leftoverG    Int
-  status       ShoppingStatus @default(NEEDED)
-  createdAt    DateTime       @default(now())
+  status       ShoppingStatus   @default(NEEDED)
+  createdAt    DateTime         @default(now())
+  packages     Package[]
+  movements    PantryMovement[]
 
   @@index([householdId, status])
 }
@@ -298,14 +469,12 @@ model GenerationRun {
   planId       String?
   plan         Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
   mode         RunMode
-  // exact model name, so metrics in the README stay comparable
   model        String
   iterations   Int
   passed       Boolean
   inputTokens  Int?
   outputTokens Int?
   durationMs   Int?
-  // full validation report (JSON) for debugging and evals
   report       Json
   createdAt    DateTime  @default(now())
 
