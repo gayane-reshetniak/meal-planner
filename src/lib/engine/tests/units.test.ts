@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toGrams } from "./units";
+import { toGrams } from "../units";
 
 const none = { gramsPerPiece: null, gramsPerMl: null };
 
@@ -19,13 +19,22 @@ describe("toGrams", () => {
   });
 
   it("does not guess a missing piece weight or density", () => {
-    expect(toGrams(2, "pcs", none)).toEqual({ ok: false, reason: "no_piece_weight" });
-    expect(toGrams(200, "ml", none)).toEqual({ ok: false, reason: "no_density" });
+    expect(toGrams(2, "pcs", none)).toEqual({
+      ok: false,
+      reason: "no_piece_weight",
+    });
+    expect(toGrams(200, "ml", none)).toEqual({
+      ok: false,
+      reason: "no_density",
+    });
   });
 
   it("rejects zero, negative and NaN", () => {
     for (const amount of [0, -5, Number.NaN]) {
-      expect(toGrams(amount, "g", none)).toEqual({ ok: false, reason: "invalid_amount" });
+      expect(toGrams(amount, "g", none)).toEqual({
+        ok: false,
+        reason: "invalid_amount",
+      });
     }
   });
 
@@ -39,7 +48,13 @@ describe("toGrams", () => {
 
   it("treats undefined like a missing value", () => {
     const broken = {} as typeof none;
-    expect(toGrams(2, "pcs", broken)).toEqual({ ok: false, reason: "no_piece_weight" });
-    expect(toGrams(2, "ml", broken)).toEqual({ ok: false, reason: "no_density" });
+    expect(toGrams(2, "pcs", broken)).toEqual({
+      ok: false,
+      reason: "no_piece_weight",
+    });
+    expect(toGrams(2, "ml", broken)).toEqual({
+      ok: false,
+      reason: "no_density",
+    });
   });
 });
